@@ -1,0 +1,146 @@
+[
+  {
+    "id": "BB-01",
+    "fitur": "Health check",
+    "langkah": "GET /health",
+    "harapan": "200 {status: ok}",
+    "aktual": "{'status': 'ok'}",
+    "status": "LULUS"
+  },
+  {
+    "id": "BB-02",
+    "fitur": "Dashboard",
+    "langkah": "GET /",
+    "harapan": "200, memuat judul + tombol Jalankan Ranking",
+    "aktual": "status 200, 17728 karakter",
+    "status": "LULUS"
+  },
+  {
+    "id": "BB-03",
+    "fitur": "Upload file mentah",
+    "langkah": "POST /api/datasets/upload (ikp_kabkota_2024_2026.csv)",
+    "harapan": "200, 1542 baris, 0 missing",
+    "aktual": "dataset_id 1, 1542 baris, missing 0",
+    "status": "LULUS"
+  },
+  {
+    "id": "BB-04",
+    "fitur": "Upload file bersih snake_case",
+    "langkah": "POST /api/datasets/upload (ikp_2026_clean.csv)",
+    "harapan": "200, 514 baris, tahun [2026]",
+    "aktual": "dataset_id 2, 514 baris, tahun [2026]",
+    "status": "LULUS"
+  },
+  {
+    "id": "BB-05",
+    "fitur": "Upload file rusak",
+    "langkah": "POST upload CSV tanpa kolom wajib",
+    "harapan": "400 ditolak",
+    "aktual": "status 400: Kolom wajib tidak ditemukan: ['Kode Prov', 'Nama Provinsi', 'Nama Kabupaten', 'Kode Kab/Kota', 'Tahun', 'Indeks Ketersediaan', 'Indeks Keterjangkauan', 'Indeks Pemanfaatan', 'IKP', 'PERINGKAT KAB/KOTA']",
+    "status": "LULUS"
+  },
+  {
+    "id": "BB-06",
+    "fitur": "Validasi bobot",
+    "langkah": "POST /api/weights total 1,5",
+    "harapan": "400 ditolak",
+    "aktual": "status 400",
+    "status": "LULUS"
+  },
+  {
+    "id": "BB-07",
+    "fitur": "Simpan skenario bobot",
+    "langkah": "POST /api/weights total 1,0",
+    "harapan": "200 tersimpan",
+    "aktual": "status 200, scenario_id 1",
+    "status": "LULUS"
+  },
+  {
+    "id": "BB-08",
+    "fitur": "Jalankan ranking 2026",
+    "langkah": "POST /api/ranking/run dataset 1 tahun 2026",
+    "harapan": "200, 514 wilayah, Top-1 Badung S=0,2818",
+    "aktual": "run_id 1, 514 wilayah, Top-1 Badung S=0.2818",
+    "status": "LULUS"
+  },
+  {
+    "id": "BB-09",
+    "fitur": "Ranking tahun kosong",
+    "langkah": "POST /api/ranking/run tahun 2020",
+    "harapan": "404 tidak ada data",
+    "aktual": "status 404",
+    "status": "LULUS"
+  },
+  {
+    "id": "BB-10",
+    "fitur": "Ranking bobot salah",
+    "langkah": "POST /api/ranking/run total bobot 1,5",
+    "harapan": "400 ditolak",
+    "aktual": "status 400",
+    "status": "LULUS"
+  },
+  {
+    "id": "BB-11",
+    "fitur": "Ambil ranking lengkap",
+    "langkah": "GET /api/ranking/1",
+    "harapan": "200, 514 baris, pertama Badung",
+    "aktual": "514 baris, pertama Badung",
+    "status": "LULUS"
+  },
+  {
+    "id": "BB-12",
+    "fitur": "Perbandingan ranking resmi",
+    "langkah": "GET /api/ranking/1/comparison",
+    "harapan": "Spearman 0,9942, Kendall 0,9403, Top-10 9/10",
+    "aktual": "Spearman 0.9942, Kendall 0.9403, Top-10 9/10",
+    "status": "LULUS"
+  },
+  {
+    "id": "BB-13",
+    "fitur": "Analisis sensitivitas",
+    "langkah": "POST /api/ranking/sensitivity",
+    "harapan": "B 25,81 / C 17,84 / D 23,70",
+    "aktual": "B 25.81, C 17.84, D 23.7",
+    "status": "LULUS"
+  },
+  {
+    "id": "BB-14",
+    "fitur": "Ekspor CSV",
+    "langkah": "GET /api/ranking/1/export",
+    "harapan": "200, CSV berisi Badung",
+    "aktual": "status 200, 515 baris CSV",
+    "status": "LULUS"
+  },
+  {
+    "id": "BB-15",
+    "fitur": "Daftar dataset",
+    "langkah": "GET /api/datasets",
+    "harapan": "200, >= 2 dataset",
+    "aktual": "2 dataset terdaftar",
+    "status": "LULUS"
+  },
+  {
+    "id": "BB-16",
+    "fitur": "Audit dataset tersimpan",
+    "langkah": "GET /api/datasets/1/audit",
+    "harapan": "200, 1542 baris",
+    "aktual": "1542 baris",
+    "status": "LULUS"
+  },
+  {
+    "id": "BB-17",
+    "fitur": "Ranking skenario B",
+    "langkah": "POST /api/ranking/run bobot 0,50/0,25/0,25",
+    "harapan": "200, Top-1 tetap Badung",
+    "aktual": "Top-1 skenario B: Badung",
+    "status": "LULUS"
+  },
+  {
+    "id": "BB-18",
+    "fitur": "Ranking tahun 2024",
+    "langkah": "POST /api/ranking/run tahun 2024",
+    "harapan": "200, 514 wilayah",
+    "aktual": "514 wilayah tahun 2024",
+    "status": "LULUS"
+  }
+]

@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPK Ketahanan Pangan — MABAC</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  body { background: #f4f6f8; }
+  .hero { background: linear-gradient(135deg, #0d6efd, #0a58ca); color: #fff; border-radius: 0 0 1rem 1rem; }
+  .stat { text-align: center; }
+  .stat .num { font-size: 1.6rem; font-weight: 700; }
+  .stat .lbl { font-size: .8rem; color: #6c757d; }
+  .w-total-ok { color: #198754; font-weight: 700; }
+  .w-total-bad { color: #dc3545; font-weight: 700; }
+  #alertBox { position: sticky; top: 0; z-index: 10; }
+  tr.clickable { cursor: pointer; }
+  .badge-skor { font-family: monospace; }
+</style>
+</head>
+<body>
+
+<div class="hero py-4 mb-4">
+  <div class="container">
+    <h1 class="h3 mb-1">SPK Perankingan Ketahanan Pangan — MABAC</h1>
+    <p class="mb-0 opacity-75">IKP Kabupaten/Kota Bapanas 2024–2026 &middot; C1 Ketersediaan, C2 Keterjangkauan, C3 Pemanfaatan (semua Benefit) &middot; Tahun utama: 2026</p>
+  </div>
+</div>
+
+<div class="container pb-5">
+  <div id="alertBox"></div>
+
+  <!-- 1. Upload -->
+  <div class="card mb-3"><div class="card-body">
+    <h5>1. Upload dataset</h5>
+    <p class="text-muted small">File mentah Bapanas (<code>ikp_kabkota_2024_2026.csv</code>) atau file bersih snake_case dari Notebook 02 (<code>ikp_2026_clean.csv</code>). Keduanya diterima.</p>
+    <div class="row g-2 align-items-end">
+      <div class="col-md-6"><input type="file" id="file" class="form-control" accept=".csv,.xlsx"></div>
+      <div class="col-md-3"><button class="btn btn-primary w-100" onclick="upload()">Upload &amp; Audit</button></div>
+      <div class="col-md-3">
+        <label class="form-label small mb-0">atau pakai dataset yang sudah diupload</label>
+        <select id="dsSelect" class="form-select" onchange="pickDataset()"></select>
+      </div>
+    </div>
+    <div id="audit" class="row g-2 mt-3" style="display:none"></div>
+  </div></div>
+
+  <!-- 2. Bobot + jalankan -->
+  <div class="card mb-3"><div class="card-body">
+    <h5>2. Atur bobot &amp; jalankan MABAC</h5>
+    <div class="btn-group btn-group-sm mb-3" role="group">
+      <button class="btn btn-outline-primary" onclick="setWeights(0.3333,0.3333,0.3334)">A — Seimbang</button>
+      <button class="btn btn-outline-primary" onclick="setWeights(0.5,0.25,0.25)">B — Ketersediaan dominan</button>
+      <button class="btn btn-outline-primary" onclick="setWeights(0.25,0.5,0.25)">C — Keterjangkauan dominan</button>
+      <button class="btn btn-outline-primary" onclick="setWeights(0.25,0.25,0.5)">D — Pemanfaatan dominan</button>
+    </div>
+    <div class="row g-3">
+      <div class="col-md-4">
+        <label class="form-label">C1 Ketersediaan: <b id="w1v">0.3333</b></label>
+        <input type="range" id="w1" class="form-range" min="0" max="1" step="0.0001" value="0.3333" oninput="syncWeights()">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">C2 Keterjangkauan: <b id="w2v">0.3333</b></label>
+        <input type="range" id="w2" class="form-range" min="0" max="1" step="0.0001" value="0.3333" oninput="syncWeights()">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">C3 Pemanfaatan: <b id="w3v">0.3334</b></label>
+        <input type="range" id="w3" class="form-range" min="0" max="1" step="0.0001" value="0.3334" oninput="syncWeights()">
+      </div>
+    </div>
+    <p class="mt-2 mb-3">Total bobot: <span id="wTotal" class="w-total-ok">1.0000</span> <span class="text-muted small">(harus 1,0000)</span></p>
+    <div class="row g-2">
+      <div class="col-md-2"><label class="form-label small mb-0">Dataset ID</label><input id="dsid" type="number" class="form-control" value="1"></div>
+      <div class="col-md-2"><label class="form-label small mb-0">Tahun</label><input id="tahun" type="number" class="form-control" value="2026"></div>
+      <div class="col-md-4 d-flex align-items-end"><button class="btn btn-success w-100" onclick="runRanking()">Jalankan Ranking</button></div>
+      <div class="col-md-4 d-flex align-items-end"><button class="btn btn-outline-secondary w-100" onclick="runSensitivity()">Analisis Sensitivitas (A–D)</button></div>
+    </div>
+  </div></div>
+
+  <!-- 3. Perbandingan -->
+  <div class="card mb-3" id="cmpCard" style="display:none"><div class="card-body">
+    <h5>3. Perbandingan dengan ranking resmi Bapanas</h5>
+    <div class="row g-2" id="cmpStats"></div>
+    <p class="text-muted small mt-2 mb-0">Catatan jujur: korelasi sangat tinggi karena IKP resmi sendiri sudah hampir rata-rata sama rata dari C1–C3 (bobot implisit 0,335/0,330/0,335). MABAC di sini memvalidasi ranking resmi dan memberi analisis sensitivitas — bukan mengklaim menemukan ranking yang berbeda.</p>
+  </div></div>
+
+  <!-- 4. Grafik -->
+  <div class="row g-3 mb-3">
+    <div class="col-md-6"><div class="card h-100"><div class="card-body">
+      <h5>Top-10 wilayah (Nilai MABAC)</h5><canvas id="topChart" height="260"></canvas>
+    </div></div></div>
+    <div class="col-md-6"><div class="card h-100"><div class="card-body">
+      <h5>Distribusi nilai MABAC</h5><canvas id="histChart" height="260"></canvas>
+    </div></div></div>
+  </div>
+  <div class="card mb-3" id="sensCard" style="display:none"><div class="card-body">
+    <h5>Analisis sensitivitas bobot <small class="text-muted">(pergeseran ranking vs skenario A)</small></h5>
+    <div class="row"><div class="col-md-6"><canvas id="sensChart" height="220"></canvas></div>
+    <div class="col-md-6"><table class="table table-sm"><thead><tr><th>Skenario</th><th>Rata-rata geser</th><th>Maks</th><th>Top-10 sama</th></tr></thead><tbody id="sensBody"></tbody></table></div></div>
+  </div></div>
+
+  <!-- 5. Tabel ranking -->
+  <div class="card mb-3"><div class="card-body">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <h5 class="mb-0">Hasil ranking lengkap</h5>
+      <a id="exportBtn" class="btn btn-outline-primary btn-sm disabled" href="#">Ekspor CSV</a>
+    </div>
+    <div class="row g-2 mt-2">
+      <div class="col-md-6"><input id="q" class="form-control" placeholder="Cari wilayah / provinsi..." oninput="renderTable()"></div>
+      <div class="col-md-3"><select id="provFilter" class="form-select" onchange="renderTable()"><option value="">Semua provinsi</option></select></div>
+      <div class="col-md-3"><select id="pageSize" class="form-select" onchange="renderTable()"><option>25</option><option>50</option><option>100</option></select></div>
+    </div>
+    <div class="table-responsive mt-2">
+      <table class="table table-sm table-striped table-hover">
+        <thead><tr><th># MABAC</th><th>Wilayah</th><th>Provinsi</th><th>C1</th><th>C2</th><th>C3</th><th>IKP</th><th>Rank Resmi</th><th>Nilai MABAC</th></tr></thead>
+        <tbody id="tbody"><tr><td colspan="9" class="text-muted">Belum ada hasil — upload dataset lalu jalankan ranking.</td></tr></tbody>
+      </table>
+    </div>
+    <div class="d-flex justify-content-between align-items-center">
+      <span id="pageInfo" class="text-muted small"></span>
+      <div><button class="btn btn-sm btn-outline-secondary" onclick="changePage(-1)">‹ Sebelumnya</button>
+      <button class="btn btn-sm btn-outline-secondary" onclick="changePage(1)">Berikutnya ›</button></div>
+    </div>
+  </div></div>
+
+  <!-- Detail wilayah -->
+  <div class="card" id="detailCard" style="display:none"><div class="card-body" id="detailBody"></div></div>
+</div>
+
+<script>
+let runId = null, allRows = [], page = 0, topChart = null, histChart = null, sensChart = null;
+
+function showAlert(msg, type = 'danger') {
+  document.getElementById('alertBox').innerHTML =
+    `<div class="alert alert-${type} alert-dismissible fade show" role="alert">${msg}
+     <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
+}
+async function api(url, opts = {}) {
+  const r = await fetch(url, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || ('HTTP ' + r.status));
+  return j;
+}
+function fmt(n, d = 2) { return (n === null || n === undefined) ? '-' : Number(n).toFixed(d); }
+
+async function loadDatasets() {
+  try {
+    const list = await api('/api/datasets');
+    const sel = document.getElementById('dsSelect');
+    sel.innerHTML = '<option value="">— pilih —</option>' + list.map(d =>
+      `<option value="${d.id}">#${d.id} ${d.nama_file} (${d.jumlah_baris} baris, ${d.tahun})</option>`).join('');
+  } catch (e) { /* belum ada dataset */ }
+}
+function pickDataset() {
+  const v = document.getElementById('dsSelect').value;
+  if (v) document.getElementById('dsid').value = v;
+}
+async function upload() {
+  const f = document.getElementById('file').files[0];
+  if (!f) { showAlert('Pilih file dulu.'); return; }
+  try {
+    const fd = new FormData(); fd.append('file', f);
+    const j = await api('/api/datasets/upload', { method: 'POST', body: fd });
+    document.getElementById('dsid').value = j.dataset_id;
+    showAudit(j.audit);
+    showAlert(`Upload berhasil — dataset #${j.dataset_id}, ${j.audit.jumlah_baris} baris.`, 'success');
+    loadDatasets();
+  } catch (e) { showAlert('Upload gagal: ' + e.message); }
+}
+function showAudit(a) {
+  const el = document.getElementById('audit');
+  el.style.display = 'flex';
+  const card = (num, lbl) => `<div class="col-6 col-md-3"><div class="stat border rounded p-2"><div class="num">${num}</div><div class="lbl">${lbl}</div></div></div>`;
+  el.innerHTML = card(a.jumlah_baris, 'Baris') + card(a.provinsi_unik, 'Provinsi') +
+    card(a.missing_total, 'Missing (sel)') + card(a.duplikat_kode_kab_tahun, 'Duplikat Kode Kab/Kota') +
+    (a.peringatan_kode_kab ? `<div class="col-12"><div class="alert alert-warning py-2 mb-0 small">${a.peringatan_kode_kab} Tahun: ${a.tahun.join(', ')} &middot; per tahun: ${JSON.stringify(a.baris_per_tahun)}</div></div>` : '');
+}
+function syncWeights() {
+  const w = ['w1', 'w2', 'w3'].map(id => parseFloat(document.getElementById(id).value) || 0);
+  document.getElementById('w1v').textContent = w[0].toFixed(4);
+  document.getElementById('w2v').textContent = w[1].toFixed(4);
+  document.getElementById('w3v').textContent = w[2].toFixed(4);
+  const t = w[0] + w[1] + w[2], el = document.getElementById('wTotal');
+  el.textContent = t.toFixed(4);
+  el.className = Math.abs(t - 1) < 1e-6 ? 'w-total-ok' : 'w-total-bad';
+}
+function setWeights(a, b, c) {
+  document.getElementById('w1').value = a; document.getElementById('w2').value = b; document.getElementById('w3').value = c;
+  syncWeights();
+}
+function weights() { return ['w1', 'w2', 'w3'].map(id => parseFloat(document.getElementById(id).value)); }
+
+async function runRanking() {
+  const w = weights();
+  if (Math.abs(w[0] + w[1] + w[2] - 1) > 1e-6) { showAlert('Total bobot harus 1,0000.'); return; }
+  try {
+    const q = new URLSearchParams({ dataset_id: document.getElementById('dsid').value, tahun: document.getElementById('tahun').value, w1: w[0], w2: w[1], w3: w[2] });
+    const j = await api('/api/ranking/run?' + q, { method: 'POST' });
+    runId = j.run_id;
+    showComparison(j.comparison);
+    const eb = document.getElementById('exportBtn');
+    eb.href = '/api/ranking/' + runId + '/export'; eb.classList.remove('disabled');
+    allRows = await api('/api/ranking/' + runId);
+    page = 0; fillProvFilter(); renderTable(); drawCharts(allRows);
+    showAlert(`Ranking selesai — ${j.jumlah_alternatif} wilayah, Top-1: ${j.top10[0]['Nama Kabupaten']} (S=${fmt(j.top10[0]['NILAI_MABAC'], 4)}).`, 'success');
+  } catch (e) { showAlert('Ranking gagal: ' + e.message); }
+}
+function showComparison(c) {
+  document.getElementById('cmpCard').style.display = 'block';
+  const stat = (num, lbl) => `<div class="col-6 col-md-3"><div class="stat border rounded p-2"><div class="num">${num}</div><div class="lbl">${lbl}</div></div></div>`;
+  document.getElementById('cmpStats').innerHTML =
+    stat(c.spearman.toFixed(4), 'Spearman vs ranking resmi') + stat(c.kendall_tau.toFixed(4), 'Kendall Tau') +
+    stat(c.corr_ikp_mabac.toFixed(3), 'Korelasi IKP vs Nilai MABAC') + stat(c.top10_overlap + ' / 10', 'Top-10 sama');
+}
+function drawCharts(rows) {
+  const top10 = rows.slice(0, 10);
+  if (topChart) topChart.destroy();
+  topChart = new Chart(document.getElementById('topChart'), {
+    type: 'bar',
+    data: { labels: top10.map(r => r.nama_kabupaten), datasets: [{ data: top10.map(r => r.nilai_mabac), backgroundColor: '#0d6efd' }] },
+    options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { title: { display: true, text: 'Nilai MABAC' } } } }
+  });
+  const vals = rows.map(r => r.nilai_mabac), lo = Math.min(...vals), hi = Math.max(...vals), bins = 15, bw = (hi - lo) / bins;
+  const counts = Array(bins).fill(0);
+  vals.forEach(v => { counts[Math.min(bins - 1, Math.floor((v - lo) / bw))]++; });
+  if (histChart) histChart.destroy();
+  histChart = new Chart(document.getElementById('histChart'), {
+    type: 'bar',
+    data: { labels: counts.map((_, i) => (lo + i * bw).toFixed(2)), datasets: [{ data: counts, backgroundColor: '#198754' }] },
+    options: { plugins: { legend: { display: false } }, scales: { x: { title: { display: true, text: 'Nilai MABAC' } }, y: { title: { display: true, text: 'Jumlah wilayah' } } } }
+  });
+}
+async function runSensitivity() {
+  try {
+    const q = new URLSearchParams({ dataset_id: document.getElementById('dsid').value, tahun: document.getElementById('tahun').value });
+    const j = await api('/api/ranking/sensitivity?' + q, { method: 'POST' });
+    document.getElementById('sensCard').style.display = 'block';
+    const rows = Object.entries(j).filter(([k]) => k !== 'A-seimbang');
+    document.getElementById('sensBody').innerHTML = rows.map(([k, v]) =>
+      `<tr><td>${k}</td><td>${v.mean_abs_shift}</td><td>${v.max_shift}</td><td>${v.top10_overlap} / 10</td></tr>`).join('');
+    if (sensChart) sensChart.destroy();
+    sensChart = new Chart(document.getElementById('sensChart'), {
+      type: 'bar',
+      data: { labels: rows.map(([k]) => k), datasets: [{ data: rows.map(([, v]) => v.mean_abs_shift), backgroundColor: ['#fd7e14', '#6f42c1', '#20c997'] }] },
+      options: { plugins: { legend: { display: false } }, scales: { y: { title: { display: true, text: 'Rata-rata geser rank' } } } }
+    });
+    showAlert('Analisis sensitivitas selesai.', 'success');
+  } catch (e) { showAlert('Sensitivitas gagal: ' + e.message); }
+}
+function fillProvFilter() {
+  const sel = document.getElementById('provFilter');
+  const provs = [...new Set(allRows.map(r => r.nama_provinsi))].sort();
+  sel.innerHTML = '<option value="">Semua provinsi</option>' + provs.map(p => `<option>${p}</option>`).join('');
+}
+function filteredRows() {
+  const q = (document.getElementById('q').value || '').toLowerCase();
+  const prov = document.getElementById('provFilter').value;
+  return allRows.filter(r =>
+    (!prov || r.nama_provinsi === prov) &&
+    (!q || r.nama_kabupaten.toLowerCase().includes(q) || r.nama_provinsi.toLowerCase().includes(q)));
+}
+function renderTable() {
+  const rows = filteredRows();
+  const size = parseInt(document.getElementById('pageSize').value);
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  page = Math.min(page, pages - 1);
+  const slice = rows.slice(page * size, page * size + size);
+  document.getElementById('tbody').innerHTML = slice.length ? slice.map(r =>
+    `<tr class="clickable" onclick='showDetail(${JSON.stringify(r.nama_kabupaten).replace(/'/g, "\\'")})'>
+     <td>${r.ranking_mabac}</td><td>${r.nama_kabupaten}</td><td>${r.nama_provinsi}</td>
+     <td>${fmt(r.c1)}</td><td>${fmt(r.c2)}</td><td>${fmt(r.c3)}</td>
+     <td>${fmt(r.ikp)}</td><td>${r.ranking_resmi}</td>
+     <td><span class="badge bg-primary badge-skor">${fmt(r.nilai_mabac, 4)}</span></td></tr>`).join('')
+    : '<tr><td colspan="9" class="text-muted">Tidak ada wilayah yang cocok.</td></tr>';
+  document.getElementById('pageInfo').textContent = `Menampilkan ${slice.length} dari ${rows.length} wilayah — halaman ${page + 1}/${pages}`;
+}
+function changePage(d) { page = Math.max(0, page + d); renderTable(); }
+function showDetail(nama) {
+  const r = allRows.find(x => x.nama_kabupaten === nama);
+  if (!r) return;
+  document.getElementById('detailCard').style.display = 'block';
+  document.getElementById('detailBody').innerHTML =
+    `<h5>Detail: ${r.nama_kabupaten} — ${r.nama_provinsi}</h5>
+     <div class="row g-2">
+       <div class="col-6 col-md-3"><div class="stat border rounded p-2"><div class="num">${fmt(r.c1)}</div><div class="lbl">C1 Ketersediaan</div></div></div>
+       <div class="col-6 col-md-3"><div class="stat border rounded p-2"><div class="num">${fmt(r.c2)}</div><div class="lbl">C2 Keterjangkauan</div></div></div>
+       <div class="col-6 col-md-3"><div class="stat border rounded p-2"><div class="num">${fmt(r.c3)}</div><div class="lbl">C3 Pemanfaatan</div></div></div>
+       <div class="col-6 col-md-3"><div class="stat border rounded p-2"><div class="num">${fmt(r.ikp)}</div><div class="lbl">IKP resmi</div></div></div>
+     </div>
+     <p class="mt-3 mb-0">Ranking MABAC: <b>#${r.ranking_mabac}</b> (nilai ${fmt(r.nilai_mabac, 4)}) &middot; Ranking resmi Bapanas: <b>#${r.ranking_resmi}</b> &middot; Selisih rank: <b>${r.ranking_mabac - r.ranking_resmi}</b></p>`;
+  document.getElementById('detailCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+syncWeights();
+loadDatasets();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

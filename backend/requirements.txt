@@ -1,0 +1,11 @@
+fastapi>=0.115,<0.170
+uvicorn[standard]>=0.30
+sqlalchemy>=2.0
+pandas>=2.3
+numpy>=2.2
+scipy>=1.15
+python-multipart>=0.0.18
+openpyxl>=3.1
+httpx>=0.27  # hanya untuk test_backend.py (TestClient)
+# Untuk MySQL (opsional, hapus tanda # bila dipakai):
+# pymysql>=1.1
